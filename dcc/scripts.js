@@ -899,10 +899,12 @@ const make_blank_skill_row = function(e) {
     if (header == 'rank') {
       cell_data.readOnly = true;
     }
+    if (header == 'marked') {
+      cell_data.type = 'checkbox';
+    }
     detail_li.appendChild(cell_data);
     detail_list.appendChild(detail_li);
   }//loop over headers
-
   details.appendChild(detail_list);
   li.appendChild(details);
 
