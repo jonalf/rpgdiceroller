@@ -74,9 +74,9 @@ const custom_setup = function() {
   repopulate_page();
 };
 
-const setup = function() {
+const setup = async function() {
   if ( window.location.hash ) {
-    set_stats( window.location.hash );
+    await set_stats( window.location.hash );
   }
   else {
     //leave blank to allow for new chars
@@ -1266,13 +1266,18 @@ const encode_stats = function() {
   return encode_string;
 };
 */
-const encode_stats = function() {
+const encode_stats =  async function() {
   let new_stats = get_stats();
   let json_string = JSON.stringify(new_stats);
 
   // 1. Convert string to UTF-8 bytes and then to a binary string
   const bytes = new TextEncoder().encode(json_string);
-  const binString = Array.from(bytes, (byte) => String.fromCodePoint(byte)).join("");
+  //new compressed version
+  const packed = new Uint8Array(await new Response(
+  new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))
+).arrayBuffer());
+  //packed was origianlly bytes pre-compression
+  const binString = Array.from(packed, (byte) => String.fromCodePoint(byte)).join("");
 
   // 2. Standard Base64 encode
   let base64 = btoa(binString);
@@ -1283,11 +1288,15 @@ const encode_stats = function() {
     .replace(/\//g, '_') // Replace / with _
     .replace(/=+$/, '');  // Strip padding = characters
 
-  return urlSafeBase64;
+  return '~' + urlSafeBase64;
 };
 
-const set_stats = function() {
+const set_stats = async function() {
   let stat_string = window.location.hash.substr(1);
+
+  //new compression version
+  const compressed = stat_string.startsWith('~');
+  if (compressed) stat_string = stat_string.slice(1);
 
   let base64 = stat_string
     .replace(/-/g, '+') // Replace - back to +
@@ -1302,15 +1311,23 @@ const set_stats = function() {
   const binString = atob(base64);
 
   // 4. Convert binary string to UTF-8 bytes and decode to JSON string
-  const bytes = Uint8Array.from(binString, (m) => m.codePointAt(0));
+  let bytes = Uint8Array.from(binString, (m) => m.codePointAt(0));
+
+  //compression addition
+  if (compressed) {
+    bytes = new Uint8Array(await new Response(
+      new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+    ).arrayBuffer());
+  }
+
   let json_string = new TextDecoder().decode(bytes);
   char_stats =  JSON.parse(json_string);
   //console.log(char_stats);
 };
 
-var make_data_url = function() {
+var make_data_url = async function() {
   //return "data:text/plain;base64," + encode_stats();
-  window.location.hash = encode_stats();
+  window.location.hash = await encode_stats();
   document.getElementById('data-url').innerText = window.location;
 };
 
